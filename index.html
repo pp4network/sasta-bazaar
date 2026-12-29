@@ -59,14 +59,6 @@ button{font:inherit;color:inherit}
 .dice{flex:none;width:48px;height:48px;border-radius:12px;border:3px solid var(--ink);background:var(--teal);box-shadow:var(--hard);font-size:24px;cursor:pointer;display:grid;place-items:center;transition:transform .12s}
 .dice:hover{transform:rotate(-12deg) scale(1.06)}
 .dice:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
-.meter{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;transform:rotate(1.5deg)}
-.mlab{font:700 10px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);max-width:120px;text-align:center}
-.odo{display:inline-flex;gap:2px;background:var(--ink);padding:4px;border-radius:8px;border:3px solid var(--ink);box-shadow:3px 3px 0 var(--pink)}
-.odo i{font:400 17px/1 var(--disp);font-style:normal;color:var(--sun);background:#2b2160;border-radius:4px;padding:4px 4px 3px;min-width:16px;text-align:center;box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
-.mfoot{display:flex;align-items:center;gap:12px;margin:18px 0 4px;padding:12px;border:3px dashed var(--ink);border-radius:14px;background:#fff}
-.mfoot .meter{transform:none;flex:none}
-.mfoot p{margin:0;font-size:13px}
-@media (max-width:760px){.top .meter{display:none}}
 @media (max-width:560px){.brand span{display:none}.brand b,.brand h1{font-size:17px;padding:6px 8px 4px}.top{padding:8px 12px 4px}.dice{width:44px;height:44px}}
 </style>
 <noscript><main><h1>Cheapest markets in India</h1><p>Interactive map of 220+ cheap markets across India. Find where to buy laptops, mobiles, sarees, clothes, spices and more at the lowest prices, from Nehru Place to Surat. This page needs JavaScript for the map; the full list is below.</p>
@@ -366,7 +358,6 @@ button{font:inherit;color:inherit}
 <header class="top">
   <div class="brand"><h1>SASTA BAZAAR</h1><span lang="hi">सस्ता बाज़ार</span></div>
   <div class="search"><input id="q" type="search" placeholder="Hunt: laptop, saree, Surat…" autocomplete="off" aria-label="Search items, markets or cities"></div>
-  <div class="meter" aria-live="polite" title="Website visits"><small class="mlab">Visits</small><span class="odo mval" aria-label="0"></span></div>
   <button type="button" class="dice" id="dice" aria-label="Surprise me with a random market" title="Surprise me">🎲</button>
 </header>
 
@@ -1316,7 +1307,6 @@ function homeHTML(){
   return `<h2>What are you hunting for?</h2><p class="intro">Pick a category, poke the map, or hit the dice. A <b>★</b> means the market is famous for that item.</p>
   <h3>Browse by category</h3><div class="cgrid">${cards}</div>
   <h3>All markets, by state</h3>${stateGroups()}
-  <div class="mfoot"><div class="meter"><small class="mlab">Visits</small><span class="odo mval"></span></div><p class="mnote"></p></div>
   <p class="note">A directory of ${PLACES.length} markets across India, picked for their reputation for low prices. ${PLACES.filter(p=>p.unv).length} are tagged <b>unverified</b>: I could not cross-check them against a source, so confirm they exist and what they sell before travelling. Locations are approximate, within about a kilometre. It is not a complete list of every market in India. Prices change daily and are not shown. Weekly off days vary by market, so check locally. Compare a few shops, ask for a bill, and check quality. Map boundaries are simplified.</p>`;
 }
 function catHTML(){
@@ -1399,42 +1389,6 @@ function start(d){
   if(state.place){ const p=byId[state.place]; Object.assign(view,target(p.x,p.y,kRef*20)); requestDraw(); }
   else if(state.cat){ const l=visiblePlaces(); if(l.length>1) Object.assign(view,fitPts(l.map(p=>[p.x,p.y]),64)); requestDraw(); }
 }
-/* ---------- Visit meter ---------- */
-const meterState={n:0,label:'Your visits on this device'};
-function paintMeter(){
-  const t=String(meterState.n).padStart(4,'0');
-  document.querySelectorAll('.mval').forEach(el=>{ el.innerHTML=[...t].map(d=>`<i>${d}</i>`).join(''); el.setAttribute('aria-label',t); });
-  document.querySelectorAll('.mlab').forEach(el=>{ el.textContent=meterState.label; });
-  document.querySelectorAll('.mnote').forEach(el=>{ el.textContent=meterState.note||''; });
-}
-const _renderSheet=renderSheet; renderSheet=function(){ _renderSheet(); paintMeter(); };
-(async function meter(){
-  let local=0;
-  try{ local=+localStorage.getItem('sasta-visits')||0; if(!sessionStorage.getItem('sasta-v')){ local++; localStorage.setItem('sasta-visits',local); sessionStorage.setItem('sasta-v','1'); } }catch(e){}
-  meterState.n=local; meterState.note='Counted in this browser only.'; paintMeter();
-  try{
-    if(!self.claude||!claude.use) return;
-    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-    if(!db||!user) return;
-    const id=await user.id(); if(!id) return;
-    const mine=db.doc('visits/'+id);
-    let snap=await mine.get();
-    if(snap.metadata&&snap.metadata.fromCache){ await new Promise(r=>setTimeout(r,1500)); snap=await mine.get(); }
-    try{
-      if(!sessionStorage.getItem('sasta-vdb')){
-        sessionStorage.setItem('sasta-vdb','1');
-        const cur=snap.exists?(Number(snap.data().n)||0):0;
-        await mine.set({n:cur+1});
-      }
-    }catch(e){}
-    let timer=setTimeout(()=>{},10000);
-    db.collection('visits').onSnapshot(q=>{
-      clearTimeout(timer);
-      let sum=0; q.docs.forEach(d=>{ sum+=Number(d.data().n)||0; });
-      if(sum>0){ meterState.n=sum; meterState.label='Total visits'; meterState.note='Counts visits by signed-in people who can open this page. Anonymous visitors are not counted.'; paintMeter(); }
-    },()=>{});
-  }catch(e){}
-})();
 self.claude?.hot?.snapshot?.(()=>({cat:state.cat,place:state.place}));
 if(self.claude?.hot?.ready) self.claude.hot.ready(start); else start(self.claude?.hot?.data??{});
 </script>
